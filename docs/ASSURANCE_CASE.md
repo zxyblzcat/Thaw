@@ -15,8 +15,8 @@ measurement and the exclusion set it rests on.
 Users **can** expect:
 
 1. Thaw runs locally; no Thaw account and no first-party tracking backend.
-2. Privileged OS permissions (Accessibility, Screen Recording) are requested
-   explicitly and used for menu-bar management features.
+2. Privileged OS permissions (Accessibility) are requested explicitly and used
+   for menu-bar management features.
 3. Automation that **mutates settings** via `thaw://` requires an explicit
    user-approved allowlist and matching code signature / Team ID.
 4. Software updates are delivered over HTTPS and authenticated with Sparkle

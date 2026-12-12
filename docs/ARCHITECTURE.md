@@ -45,7 +45,7 @@ External dependencies are declared via Swift Package Manager and locked in
 │  ├── Events / Hotkeys / HID                                 │
 │  ├── Triggers (condition monitors)                          │
 │  ├── Settings + URI handler (thaw://)                       │
-│  ├── Permissions (Accessibility, Screen Recording, …)       │
+│  ├── Permissions (Accessibility)                            │
 │  └── Updates (Sparkle)                                      │
 │              │ XPC                    │ XPC                 │
 │              ▼                        ▼                     │
@@ -105,7 +105,7 @@ fence-port leak tracked as issue #933.
 | --- | --- | --- |
 | `thaw://` URL scheme | Inbound | Automation / deep links; settings mutation is allowlisted + sender-signed; see [URI_SCHEMES.md](URI_SCHEMES.md) |
 | Sparkle appcast HTTPS | Outbound | Update metadata and downloads over TLS |
-| Accessibility / Screen Recording | System | Required for core menu-bar manipulation and capture |
+| Accessibility | System | Required for core menu-bar manipulation |
 | Crowdin | Out-of-band | Localization workflow (not runtime) |
 | GitHub Releases / Homebrew | Distribution | Install and upgrade channels |
 

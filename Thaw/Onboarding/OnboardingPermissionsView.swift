@@ -25,10 +25,6 @@ struct ThawPermissionsView: View {
         permissions.permissionsState != .missing
     }
 
-    private var allGranted: Bool {
-        permissions.permissionsState == .hasAll
-    }
-
     var body: some View {
         VStack(spacing: 18) {
             VStack(spacing: 7) {
@@ -74,7 +70,7 @@ struct ThawPermissionsView: View {
                     Button {
                         onContinue()
                     } label: {
-                        Text(requiredGranted && !allGranted ? "Continue in Limited Mode" : "Continue")
+                        Text("Continue")
                             .font(.subheadline.weight(.semibold))
                             .frame(maxWidth: .infinity)
                             .frame(height: 36)

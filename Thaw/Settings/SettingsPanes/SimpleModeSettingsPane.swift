@@ -97,7 +97,7 @@ struct SimpleModeSettingsPane: View {
                 }
             }
         } footer: {
-            Text("Accessibility is all Simple Mode needs for hiding and arranging; adding Screen Recording draws your real menu bar icons in the layout editor.")
+            Text("Accessibility is all Simple Mode needs for hiding and arranging.")
         }
     }
 

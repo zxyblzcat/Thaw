@@ -22,7 +22,6 @@ Thaw asks for what it needs the first time it opens.
 |---|---|---|
 | Accessibility | Yes | Thaw moves menu bar items with it. Without it, nothing can be hidden. |
 | Menu Bar Layout Access | Only on macOS 27 | macOS 27 keeps the menu bar's order in one protected file. You pick that file in a panel, and Thaw can read that file and no other. |
-| Screen Recording | No | It adds live previews and a tint taken from your wallpaper. Without it, items show as their app's icon. |
 
 More on each one is under [Permissions](PERMISSIONS.md).
 

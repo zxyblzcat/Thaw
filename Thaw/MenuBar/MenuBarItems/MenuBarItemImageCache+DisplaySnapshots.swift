@@ -11,72 +11,14 @@ import Cocoa
 extension MenuBarItemImageCache {
     // MARK: Per-Display Snapshots
 
-    /// Force-recaptures a section for a specific display, including off-screen
-    /// (hidden / always-hidden) items via SkyLight.
-    ///
-    /// For the Thaw Bar opening on another screen: updateCacheWithoutChecks
-    /// skips off-screen items, and waiting for live refresh flashes the wrong tint.
+    /// Screen capture is retired; item previews use app icons.
     @MainActor
     func recaptureSection(
-        _ section: MenuBarSection.Name,
-        preferredDisplayID: CGDirectDisplayID
-    ) async {
-        guard let appState else { return }
-        guard let resolvedScreen = Self.resolveScreen(preferredDisplayID: preferredDisplayID) else {
-            return
-        }
-        let screen = resolvedScreen.screen
-        let scale = screen.backingScaleFactor
-        let items = appState.itemManager.itemCache.managedItems(for: section)
-            .filter { !$0.isControlItem }
-        guard !items.isEmpty else { return }
+        _: MenuBarSection.Name,
+        preferredDisplayID _: CGDirectDisplayID
+    ) async {}
 
-        MenuBarItemImageCache.diagLog.notice(
-            "recaptureSection: section=\(section.logString) displayID=\(screen.displayID) items=\(items.count)"
-        )
 
-        await withCapturePermit {
-            if section == .visible {
-                await refreshImages(of: items, scale: scale, viaSCK: true)
-                lastSCKRefreshAt = ContinuousClock.now
-            } else {
-                // Shares the live-refresh cadence so opens can't bypass the SkyLight throttle (#759).
-                await awaitOffscreenRefreshSlot(for: section)
-                await refreshImages(of: items, scale: scale, viaSCK: false)
-            }
-        }
-        guard !Task.isCancelled else { return }
-        storeImages(for: screen.displayID, capturedTags: items.map(\.tag))
-    }
-
-    /// Waits for, then claims, the live-refresh offscreen slot for section.
-    @MainActor
-    private func awaitOffscreenRefreshSlot(for section: MenuBarSection.Name) async {
-        let interval = Duration.seconds(
-            MenuBarLiveRefreshPolicy.refreshInterval(
-                for: section,
-                target: Self.minIconRefreshInterval
-            ) ?? MenuBarCaptureService.minAlwaysHiddenInterval
-        )
-        let now = ContinuousClock.now
-        let lastCaptureAt: ContinuousClock.Instant? = switch section {
-        case .hidden: lastHiddenRefreshAt
-        case .alwaysHidden: lastAlwaysHiddenRefreshAt
-        case .visible: nil
-        }
-        if let lastCaptureAt, now - lastCaptureAt < interval {
-            try? await Task.sleep(for: interval - (now - lastCaptureAt))
-        }
-        let claimedAt = ContinuousClock.now
-        switch section {
-        case .hidden:
-            lastHiddenRefreshAt = claimedAt
-        case .alwaysHidden:
-            lastAlwaysHiddenRefreshAt = claimedAt
-        case .visible:
-            break
-        }
-    }
 
     /// Restores a warm per-display snapshot for the Thaw Bar, or clears the
     /// section when only another screen's bitmaps are available.

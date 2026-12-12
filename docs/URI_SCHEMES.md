@@ -74,7 +74,6 @@ macOS Settings URLs Thaw opens:
 | URL                                                                             | Opens                     |
 | ------------------------------------------------------------------------------- | ------------------------- |
 | `x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility` | Accessibility settings    |
-| `x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture` | Screen Recording settings |
 
 ## Settings URI (Automation)
 

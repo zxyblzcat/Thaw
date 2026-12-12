@@ -318,18 +318,6 @@ final class MenuBarItemImageCache: @unchecked Sendable {
         }
     }
 
-    /// Call from the layout pane's onAppear to enable background prewarming.
-    @MainActor
-    func markSettingsPaneOpened() {
-        isSettingsPaneOpen = true
-    }
-
-    /// Call from the layout pane's onDisappear to stop background prewarming.
-    @MainActor
-    func markSettingsPaneClosed() {
-        isSettingsPaneOpen = false
-    }
-
     @MainActor
     private func configureCancellables() {
         var c = Set<AnyCancellable>()

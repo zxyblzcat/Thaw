@@ -18,19 +18,10 @@ struct AdvancedSettingsPane: View {
             CaptureInspectorSection()
             IceSection("Menu Bar Search") {
                 moveCursorToRevealedItem
-                surfaceItemsSeekingAttention
             }
             IceSection("Tooltips") {
-                if appState.hasPermission(.screenRecording) {
-                    showMenuBarTooltips
-                    tooltipDelay
-                } else {
-                    Text("Screen recording permissions are required to display tooltips.")
-                        .foregroundStyle(.secondary)
-                        .font(.callout)
-                        .multilineTextAlignment(.leading)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                }
+                showMenuBarTooltips
+                tooltipDelay
             }
             IceSection("Menu bar behavior") {
                 hideApplicationMenus
@@ -44,22 +35,6 @@ struct AdvancedSettingsPane: View {
         .onAppear {
             maxSliderLabelWidth = 0
         }
-    }
-
-    private var surfaceItemsSeekingAttention: some View {
-        Toggle(
-            "Surface hidden items that ask for attention",
-            isOn: $settings.surfaceItemsSeekingAttention
-        )
-        .annotation(
-            """
-            When a hidden item starts blinking its icon, briefly show its \
-            section so you see it. Thaw tells a blink apart from a clock or \
-            a battery percentage by whether the icon keeps returning to a \
-            state it already showed. It shows the section rather than moving \
-            the item, and the usual rehide puts it back.
-            """
-        )
     }
 
     private var moveCursorToRevealedItem: some View {

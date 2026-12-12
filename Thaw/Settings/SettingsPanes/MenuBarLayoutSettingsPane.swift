@@ -13,38 +13,24 @@ struct MenuBarLayoutSettingsPane: View {
     let itemManager: MenuBarItemManager
     @Bindable var advancedSettings: AdvancedSettings
 
-    @State private var maxSliderLabelWidth: CGFloat = 0
     @State private var isAdvancedExpanded = false
 
     var body: some View {
-        // Arranging needs Accessibility, not Screen Recording. Without capture
-        // the bars show app icons, which is enough to drag the right item.
+        // Arranging needs Accessibility. The bars show app icons.
         if appState.menuBarManager.isMenuBarHiddenBySystemUserDefaults {
             cannotArrange
         } else {
             IceForm {
-                if !ScreenCapture.cachedCheckPermissions() {
-                    missingScreenRecordingPermissions
-                }
                 LayoutBarsSection(itemManager: itemManager)
                 spacersCard
                 MenuBarLayoutGroupsSection()
                 layoutSectionsCard
-                iconPreviewsCard
                 advancedLayoutControlsCard
                 LayoutResetControls(
                     itemManager: itemManager,
                     controlItemsDisabled: itemManager.areControlItemsMissing,
                     alwaysHiddenEnabled: appState.settings.advanced.enableAlwaysHiddenSection
                 )
-            }
-            .onAppear {
-                appState.imageCache.markSettingsPaneOpened()
-            }
-            .onDisappear {
-                // Bounds how long background captures, including the leaking
-                // SkyLight offscreen path, can run.
-                appState.imageCache.markSettingsPaneClosed()
             }
         }
     }
@@ -56,12 +42,6 @@ struct MenuBarLayoutSettingsPane: View {
                 isOn: $advancedSettings.enableAlwaysHiddenSection
             )
             sectionDividerStyle
-        }
-    }
-
-    private var iconPreviewsCard: some View {
-        IceSection("Icon previews") {
-            iconRefreshInterval
         }
     }
 
@@ -205,51 +185,9 @@ struct MenuBarLayoutSettingsPane: View {
         }
     }
 
-    private var iconRefreshInterval: some View {
-        let maxFPS = MenuBarItemImageCache.maxIconRefreshRate
-        let fpsBinding = Binding<Double>(
-            get: {
-                let interval = advancedSettings.iconRefreshInterval
-                return interval > 0 ? 1.0 / interval : 0
-            },
-            set: { advancedSettings.iconRefreshInterval = $0 > 0 ? 1.0 / $0 : 0 }
-        )
-        return LabeledContent {
-            IceSlider(
-                value: fpsBinding,
-                in: 0 ... maxFPS,
-                step: 1
-            ) {
-                Text(fpsBinding.wrappedValue > 0
-                    ? "\(Int(fpsBinding.wrappedValue)) fps"
-                    : "Off")
-            }
-        } label: {
-            Text("Icon refresh rate")
-                .frame(minWidth: maxSliderLabelWidth, alignment: .leading)
-                .onFrameChange { frame in
-                    maxSliderLabelWidth = max(maxSliderLabelWidth, frame.width)
-                }
-        }
-        .annotation("How often animated icons refresh in the visible section, Hidden Thaw Bar, Search, and Layout. Always Hidden is capped at 1 fps. Higher values use more CPU.")
-    }
-
     private var cannotArrange: some View {
         Text("\(Constants.displayName) cannot arrange menu bar items in automatically hidden menu bars.")
             .font(.title3)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
-    }
-
-    /// Explains why the bars below show app icons instead of live previews.
-    /// Deliberately not a gate: everything in this pane works without capture.
-    private var missingScreenRecordingPermissions: some View {
-        SettingsWarningPill(
-            title: "Live previews are off",
-            message: "Without Screen Recording, menu bar items appear as their app's icon rather than a live preview. You can still arrange them.",
-            systemImage: "info.circle.fill",
-            actionTitle: "Go to Advanced Settings"
-        ) {
-            appState.navigationState.settingsNavigationIdentifier = .advanced
-        }
     }
 }

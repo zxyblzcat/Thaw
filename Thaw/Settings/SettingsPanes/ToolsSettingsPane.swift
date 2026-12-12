@@ -71,7 +71,7 @@ struct ToolsSettingsPane: View {
 
                 toolRow(
                     title: "Reset permissions",
-                    detail: "Clear Accessibility and Screen Recording decisions for \(Constants.displayName), then quit so you can re-grant them on next launch.",
+                    detail: "Clear Accessibility decision for \(Constants.displayName), then quit so you can re-grant it on next launch.",
                     buttonTitle: "Reset Permissions",
                     role: .destructive
                 ) {
@@ -220,7 +220,7 @@ private enum MaintenanceToolAction: Identifiable {
         case .resetMenuBarLayoutPositions:
             "Every saved status-item position will be deleted and the menu bar host will quit, so your whole menu bar arrangement is rebuilt from scratch."
         case .resetPermissions:
-            "Accessibility and Screen Recording permissions will be cleared for \(Constants.displayName). The app will quit so you can grant them again on next launch."
+            "Accessibility permission will be cleared for \(Constants.displayName). The app will quit so you can grant it again on next launch."
         }
     }
 }

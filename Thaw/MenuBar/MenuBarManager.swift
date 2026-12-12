@@ -716,82 +716,27 @@ final class MenuBarManager {
 
         guard !targetScreens.isEmpty else { return }
 
-        let windows = WindowInfo.createWindows(option: .onScreen)
         let activeDisplayID = NSScreen.screenWithActiveMenuBar?.displayID
-
-        var inputs = [(displayID: CGDirectDisplayID, windowIDs: [CGWindowID], bounds: CGRect, fullBounds: CGRect)]()
-        for screen in targetScreens {
-            let displayID = screen.displayID
-            // Capturing over a full-screen app lights the screen recording indicator.
-            guard
-                !SpaceInfo.isFullscreen(Bridging.getCurrentSpaceID(for: displayID)),
-                let menuBarWindow = WindowInfo.menuBarWindow(from: windows, for: displayID),
-                let wallpaperWindow = WindowInfo.wallpaperWindow(from: windows, for: displayID)
-            else {
-                continue
-            }
-            let windowIDs = [menuBarWindow.windowID, wallpaperWindow.windowID]
-            let bounds = withMutableCopy(of: wallpaperWindow.bounds) { $0.size.height = 1 }
-            inputs.append((displayID, windowIDs, bounds, wallpaperWindow.bounds))
-        }
-
         let needsPalette = requirements.needsPalette
 
-        // Several passes can be in flight; a slow one must not publish over
-        // a newer one.
+        // A newer pass must not be overwritten by a slower one.
         captureGeneration += 1
         let generation = captureGeneration
 
-        await withTaskGroup(of: (CGDirectDisplayID, MenuBarAverageColorInfo, WallpaperPalette?)?.self) { group in
-            for input in inputs {
-                group.addTask {
-                    // Displays can sleep mid-pass; each capture rechecks.
-                    guard
-                        await !self.areDisplaysAsleep,
-                        let image = await ScreenCapture.captureWindowsAsync(
-                            with: input.windowIDs,
-                            screenBounds: input.bounds,
-                            option: .nominalResolution
-                        ),
-                        let color = image.averageColor(option: .ignoreAlpha)
-                    else {
-                        return nil
-                    }
-
-                    var palette: WallpaperPalette?
-                    if needsPalette, await !self.areDisplaysAsleep {
-                        // A one-pixel strip is too little for a palette, so
-                        // re-capture at the wallpaper's full height.
-                        palette = await ScreenCapture.captureWindowsAsync(
-                            with: input.windowIDs,
-                            screenBounds: input.fullBounds,
-                            option: .nominalResolution
-                        )?.dominantColors()
-                    }
-
-                    return (
-                        input.displayID,
-                        MenuBarAverageColorInfo(color: color, source: .menuBarWindow),
-                        palette
-                    )
-                }
+        for screen in targetScreens {
+            guard captureGeneration == generation, !Task.isCancelled else { break }
+            let sample = await WallpaperColorProvider.sample(for: screen)
+            guard captureGeneration == generation, !Task.isCancelled else { break }
+            let info = MenuBarAverageColorInfo(color: sample.color, source: .menuBarWindow)
+            let displayID = screen.displayID
+            if averageColors[displayID] != info {
+                averageColors[displayID] = info
             }
-
-            for await result in group {
-                // A newer pass has taken over; drain without publishing.
-                guard captureGeneration == generation else { continue }
-                guard let (displayID, info, palette) = result else { continue }
-                if averageColors[displayID] != info {
-                    averageColors[displayID] = info
-                }
-                if displayID == activeDisplayID, averageColorInfo != info {
-                    averageColorInfo = info
-                }
-                // Keep the previous palette on a failed or empty capture, so
-                // a momentary miss doesn't drop the tint.
-                if let palette, palette.primary != nil, wallpaperPalettes[displayID] != palette {
-                    wallpaperPalettes[displayID] = palette
-                }
+            if displayID == activeDisplayID, averageColorInfo != info {
+                averageColorInfo = info
+            }
+            if needsPalette, sample.palette.primary != nil, wallpaperPalettes[displayID] != sample.palette {
+                wallpaperPalettes[displayID] = sample.palette
             }
         }
     }
@@ -1369,6 +1314,7 @@ final class MenuBarManager {
 struct MenuBarAverageColorInfo: Hashable {
     /// Sources used to compute the average color of the menu bar.
     enum Source: Hashable {
+        /// The wallpaper behind the bar, sampled from its image file.
         case menuBarWindow
     }
 

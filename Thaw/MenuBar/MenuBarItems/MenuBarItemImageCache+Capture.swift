@@ -352,261 +352,30 @@ extension MenuBarItemImageCache {
     /// One composite capture, cropped per item. Updates LRU order but skips
     /// eviction, failure tracking, and cleanup, and skips unchanged images.
     ///
-    /// @concurrent because nonisolated alone stays on the caller's actor
-    /// (SE-0461), which would put the capture work on the main thread.
+    /// Screen capture is retired; no images are refreshed.
     @concurrent
     nonisolated func refreshImages(
-        of items: [MenuBarItem],
-        scale: CGFloat,
-        viaSCK: Bool = false
-    ) async {
-        if !viaSCK {
-            await refreshImagesFromCaptureService(items: items, scale: scale)
-            return
-        }
+        of _: [MenuBarItem],
+        scale _: CGFloat,
+        viaSCK _: Bool = false
+    ) async {}
 
-        var windowIDs = [CGWindowID]()
-        var storage = [CGWindowID: (MenuBarItem, CGRect)]()
-        var boundsUnion = CGRect.null
-
-        for item in items {
-            guard let bounds = Bridging.getWindowBounds(for: item.windowID) else {
-                continue
-            }
-            // A degenerate window parked off-screen stretches boundsUnion across
-            // the gap, and the width check then discards every batch.
-            guard Self.isCapturableBounds(bounds) else {
-                MenuBarItemImageCache.diagLog.debug(
-                    "refreshImages: skipping degenerate bounds for \(item.logString) (\(bounds.width)x\(bounds.height))"
-                )
-                continue
-            }
-            windowIDs.append(item.windowID)
-            storage[item.windowID] = (item, bounds)
-            boundsUnion = boundsUnion.union(bounds)
-        }
-
-        guard !windowIDs.isEmpty else {
-            MenuBarItemImageCache.diagLog.debug("refreshImages: no items with bounds, skipping")
-            return
-        }
-
-        // SCK is leak-free but display-bounded, so only for on-screen items.
-        let compositeImage = await ScreenCapture.captureWindowsAsync(
-            with: windowIDs,
-            option: captureOption
-        )
-        guard let compositeImage else {
-            MenuBarItemImageCache.diagLog.debug("refreshImages: capture failed, skipping")
-            return
-        }
-
-        // A 2x capture of a 1x display is a good image, not a mismatch (#990).
-        guard let effectiveScale = MenuBarItemImageCache.resolvedScale(
-            imagePixelWidth: compositeImage.width,
-            boundsWidth: boundsUnion.width,
-            expected: scale
-        ) else {
-            MenuBarItemImageCache.diagLog.debug(
-                "refreshImages: implausible scale (\(compositeImage.width)px for a \(boundsUnion.width)pt union at expected scale \(scale)), skipping"
-            )
-            return
-        }
-        if effectiveScale != scale {
-            MenuBarItemImageCache.diagLog.debug(
-                "refreshImages: capture scale \(effectiveScale) differs from display scale \(scale); using the captured scale"
-            )
-        }
-
-        guard !compositeImage.isTransparent() else {
-            MenuBarItemImageCache.diagLog.debug("refreshImages: composite is transparent, skipping")
-            return
-        }
-
-        var newImages = [MenuBarItemTag: CapturedImage]()
-        for windowID in windowIDs {
-            guard let (item, bounds) = storage[windowID] else { continue }
-            let cropRect = CGRect(
-                x: (bounds.origin.x - boundsUnion.origin.x) * effectiveScale,
-                y: (bounds.origin.y - boundsUnion.origin.y) * effectiveScale,
-                width: bounds.width * effectiveScale,
-                height: bounds.height * effectiveScale
-            )
-            // No per-item transparency check: transparent crops are spacers.
-            guard let image = compositeImage.cropping(to: cropRect)?.detachedCopy() else {
-                continue
-            }
-            newImages[item.tag] = CapturedImage(cgImage: image, scale: effectiveScale)
-        }
-
-        guard !newImages.isEmpty, !Task.isCancelled else { return }
-        await applyRefreshedImages(newImages)
-    }
-
-    /// Offscreen items go through the recyclable SkyLight helper so the
-    /// per-call dictionary leak stays out of the UI process.
-    private nonisolated func refreshImagesFromCaptureService(
-        items: [MenuBarItem],
-        scale: CGFloat
-    ) async {
-        let windowIDs = items.map(\.windowID)
-        guard !windowIDs.isEmpty else { return }
-        var storage = [CGWindowID: MenuBarItem]()
-        for item in items {
-            storage[item.windowID] = item
-        }
-        let frames = await MenuBarCaptureService.Connection.shared.capture(
-            windowIDs: windowIDs,
-            scale: scale,
-            option: captureOption
-        )
-        guard !frames.isEmpty, !Task.isCancelled else { return }
-
-        var newImages = [MenuBarItemTag: CapturedImage]()
-        for frame in frames {
-            guard let item = storage[frame.windowID],
-                  let image = MenuBarCaptureService.makeImage(from: frame)
-            else { continue }
-            newImages[item.tag] = CapturedImage(cgImage: image, scale: CGFloat(frame.scale))
-        }
-        guard !newImages.isEmpty, !Task.isCancelled else { return }
-        await applyRefreshedImages(newImages)
-    }
-
-    /// Captures a fresh batch for image-comparison triggers via the helper process.
-    func captureCurrentImages(
-        forItemIdentifiers identifiers: Set<String>
-    ) async -> [String: CGImage] {
-        guard let appState, !identifiers.isEmpty else { return [:] }
-
-        let requests: [IdentifierCaptureRequest] = appState.itemManager.itemCache.managedItems.compactMap { item in
-            let identifier = item.tag.tagIdentifier
-            guard identifiers.contains(identifier) else { return nil }
-            return IdentifierCaptureRequest(identifier: identifier, windowID: item.windowID)
-        }
-        guard !requests.isEmpty else { return [:] }
-
-        let preferredDisplayID = appState.itemManager.itemCache.displayID
-        guard let screen = Self.resolveScreen(preferredDisplayID: preferredDisplayID) else {
-            return [:]
-        }
-
-        do {
-            try await captureSemaphore.wait()
-        } catch {
-            return [:]
-        }
-        let captured = await Self.captureCurrentImages(
-            requests: requests,
-            scale: screen.screen.backingScaleFactor,
-            option: captureOption
-        )
-        await captureSemaphore.signal()
-        return captured
-    }
-
-    @concurrent
-    private static nonisolated func captureCurrentImages(
-        requests: [IdentifierCaptureRequest],
-        scale: CGFloat,
-        option: CGWindowImageOption
-    ) async -> [String: CGImage] {
-        let frames = await MenuBarCaptureService.Connection.shared.capture(
-            windowIDs: requests.map(\.windowID),
-            scale: scale,
-            option: option
-        )
-        guard !frames.isEmpty, !Task.isCancelled else { return [:] }
-
-        let identifierByWindowID = Dictionary(
-            requests.map { ($0.windowID, $0.identifier) },
-            uniquingKeysWith: { first, _ in first }
-        )
-        var images = [String: CGImage]()
-        for frame in frames {
-            guard let identifier = identifierByWindowID[frame.windowID],
-                  let image = MenuBarCaptureService.makeImage(from: frame)
-            else { continue }
-            images[identifier] = image
-        }
-        return images
-    }
-
-    private func applyRefreshedImages(_ newImages: [MenuBarItemTag: CapturedImage]) {
-        var updatedCount = 0
-        for (tag, newImage) in newImages where !CapturedImage.isVisuallyEqual(images[tag], newImage) {
-            images[tag] = newImage
-            updateAccessOrder(for: tag)
-            updatedCount += 1
-        }
-        // Record unchanged captures too: steady samples are what age a blink out.
-        recordForAttention(newImages)
-        if updatedCount > 0 {
-            MenuBarItemImageCache.diagLog.debug(
-                "refreshImages: ✓ updated \(updatedCount)/\(newImages.count) items (visually changed)"
-            )
-        }
-    }
-
-    /// Feeds a batch of captures to the attention detector and republishes
-    /// the verdict when it changes.
-    private func recordForAttention(_ newImages: [MenuBarItemTag: CapturedImage]) {
-        let globalAttentionDetection = Defaults.bool(forKey: .surfaceItemsSeekingAttention)
-        guard globalAttentionDetection || !attentionDetectionItemIdentifiers.isEmpty else {
-            if !tagsSeekingAttention.isEmpty {
-                tagsSeekingAttention = []
-            }
-            return
-        }
-
-        let detectionTags = globalAttentionDetection
-            ? Set(images.keys)
-            : Set(images.keys.filter {
-                attentionDetectionItemIdentifiers.contains($0.tagIdentifier)
-            })
-        let now = Date.timeIntervalSinceReferenceDate
-        for (tag, image) in newImages where detectionTags.contains(tag) {
-            attentionDetector.record(fingerprint: image.fingerprint, for: tag, at: now)
-        }
-        attentionDetector.retain(detectionTags)
-
-        let seeking = Set(detectionTags.filter { attentionDetector.isSeekingAttention($0, at: now) })
-        guard seeking != tagsSeekingAttention else { return }
-        tagsSeekingAttention = seeking
-        if !seeking.isEmpty {
-            MenuBarItemImageCache.diagLog.debug(
-                "attention: \(seeking.count) item(s) seeking attention"
-            )
-        }
-    }
-
-    /// Clears an item's recorded history, so surfacing it does not
-    /// immediately re-trigger on the blink that surfaced it.
-    func clearAttention(for tag: MenuBarItemTag) {
-        attentionDetector.reset(tag)
-        tagsSeekingAttention.remove(tag)
-    }
-
+    /// Screen capture is retired; no images are produced.
     func captureImages(
-        for section: MenuBarSection.Name,
-        scale: CGFloat,
-        appState: AppState
+        for _: MenuBarSection.Name,
+        scale _: CGFloat,
+        appState _: AppState
     ) async -> [MenuBarItemTag: CapturedImage] {
-        let items = appState.itemManager.itemCache.managedItems(
-            for: section
-        )
-        let captureResult = await captureImages(
-            of: items,
-            scale: scale,
-            appState: appState
-        )
-        if !captureResult.excluded.isEmpty {
-            MenuBarItemImageCache.diagLog.debug(
-                "captureImages: \(captureResult.excluded.count) items failed capture"
-            )
-        }
-        return captureResult.images
+        [:]
     }
+
+    /// Image-comparison triggers are retired with screen capture.
+    func captureCurrentImages(
+        forItemIdentifiers _: Set<String>
+    ) async -> [String: CGImage] { [:] }
+
+    /// Attention detection is retired with screen capture.
+    func clearAttention(for _: MenuBarItemTag) {}
 
     // MARK: Failed Capture Management
 

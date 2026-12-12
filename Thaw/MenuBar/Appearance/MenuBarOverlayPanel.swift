@@ -8,7 +8,6 @@
 
 import Cocoa
 import Combine
-import ScreenCaptureKit
 
 // MARK: - Overlay Panel
 

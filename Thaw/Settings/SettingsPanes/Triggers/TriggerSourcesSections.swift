@@ -108,7 +108,7 @@ struct TriggerSourcesSections: View {
     private var flagsSection: some View {
         IceSection {
             VStack(alignment: .leading, spacing: 0) {
-                ForEach(Array(TriggerFeature.allCases.enumerated()), id: \.element.id) { index, feature in
+                ForEach(Array(TriggerFeature.available.enumerated()), id: \.element.id) { index, feature in
                     if index > 0 {
                         Divider()
                     }

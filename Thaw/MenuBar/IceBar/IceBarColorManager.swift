@@ -22,19 +22,14 @@ final class IceBarColorManager {
     private weak var iceBarPanel: IceBarPanel?
 
     @ObservationIgnored
-    private var windowImage: CGImage?
-
-    /// A capture only writes windowImage if this hasn't moved since it
-    /// started, so a late completion can't undo a clear or a newer capture.
-    @ObservationIgnored
-    private var windowImageGeneration: Int = 0
-
-    @ObservationIgnored
     private var cancellables = Set<AnyCancellable>()
 
     /// Active only while the Thaw Bar is visible.
     @ObservationIgnored
     private var periodicRefreshCancellable: AnyCancellable?
+
+    @ObservationIgnored
+    private var colorGeneration = 0
 
     func performSetup(with iceBarPanel: IceBarPanel) {
         self.iceBarPanel = iceBarPanel
@@ -74,8 +69,9 @@ final class IceBarColorManager {
                     else {
                         return
                     }
-                    withAnimation(.interactiveSpring) {
-                        self.updateColorInfo(with: frame, screen: screen)
+                    Task { [weak self] in
+                        guard let self else { return }
+                        await self.refresh(with: frame, screen: screen)
                     }
                 }
                 .store(in: &c)
@@ -97,7 +93,6 @@ final class IceBarColorManager {
                     return
                 }
                 // Also invalidates any in-flight capture.
-                self.clearWindowImage()
                 guard
                     let iceBarPanel,
                     iceBarPanel.isVisible,
@@ -108,10 +103,7 @@ final class IceBarColorManager {
                 let frame = iceBarPanel.frame
                 Task { [weak self] in
                     guard let self else { return }
-                    guard await self.updateWindowImage(for: screen) else { return }
-                    withAnimation {
-                        self.updateColorInfo(with: frame, screen: screen)
-                    }
+                    await self.refresh(with: frame, screen: screen)
                 }
             }
             .store(in: &c)
@@ -126,8 +118,7 @@ final class IceBarColorManager {
                             let frame = iceBarPanel.frame
                             Task { [weak self] in
                                 guard let self else { return }
-                                guard await self.updateWindowImage(for: screen) else { return }
-                                self.updateColorInfo(with: frame, screen: screen)
+                                await self.refresh(with: frame, screen: screen)
                             }
                         }
                         self.startPeriodicRefresh(for: iceBarPanel)
@@ -157,10 +148,7 @@ final class IceBarColorManager {
                 let frame = iceBarPanel.frame
                 Task { [weak self] in
                     guard let self else { return }
-                    guard await self.updateWindowImage(for: screen) else { return }
-                    withAnimation {
-                        self.updateColorInfo(with: frame, screen: screen)
-                    }
+                    await self.refresh(with: frame, screen: screen)
                 }
             }
     }
@@ -168,48 +156,6 @@ final class IceBarColorManager {
     private func stopPeriodicRefresh() {
         periodicRefreshCancellable?.cancel()
         periodicRefreshCancellable = nil
-        clearWindowImage()
-    }
-
-    /// Clears windowImage and invalidates any in-flight capture.
-    private func clearWindowImage() {
-        windowImageGeneration += 1
-        windowImage = nil
-    }
-
-    /// Captures the menu bar / wallpaper strip for screen.
-    ///
-    /// Returns true when this call stored the current generation's image.
-    /// Don't update colorInfo after false.
-    @discardableResult
-    private func updateWindowImage(for screen: NSScreen) async -> Bool {
-        let windows = WindowInfo.createWindows(option: .onScreen)
-        let displayID = screen.displayID
-
-        guard
-            let menuBarWindow = WindowInfo.menuBarWindow(from: windows, for: displayID),
-            let wallpaperWindow = WindowInfo.wallpaperWindow(from: windows, for: displayID)
-        else {
-            return false
-        }
-
-        let windowIDs = [menuBarWindow.windowID, wallpaperWindow.windowID]
-        // Quartz window bounds use a top-left origin. Capture the menu bar
-        // window's own frame so the average matches the visible bar body.
-        let bounds = menuBarWindow.bounds
-
-        // Stamp before suspending; skip the write if it moved meanwhile.
-        windowImageGeneration += 1
-        let generation = windowImageGeneration
-
-        let image = await ScreenCapture.captureWindowsAsync(
-            with: windowIDs,
-            screenBounds: bounds,
-            option: .nominalResolution
-        )
-        guard generation == windowImageGeneration, let image else { return false }
-        windowImage = image
-        return true
     }
 
     /// The horizontal position (0...1) of the bar's center within the screen.
@@ -224,37 +170,6 @@ final class IceBarColorManager {
         return ((frame.midX - insetScreenFrame.minX) / insetScreenFrame.width).clamped(to: 0 ... 1)
     }
 
-    private func updateColorInfo(with frame: CGRect, screen: NSScreen) {
-        guard let image = windowImage else {
-            return
-        }
-
-        let imageBounds = CGRect(x: 0, y: 0, width: image.width, height: image.height)
-
-        let percentage = Self.colorSamplePercentage(frame: frame, screenFrame: screen.frame)
-
-        // Full height, not only the top pixel row.
-        let cropRect = CGRect(
-            x: imageBounds.width * percentage,
-            y: 0,
-            width: 0,
-            height: imageBounds.height
-        )
-        .insetBy(dx: -150, dy: 0)
-        .intersection(imageBounds)
-
-        guard
-            let croppedImage = image.cropping(to: cropRect),
-            let averageColor = croppedImage.averageColor(option: .ignoreAlpha)
-        else {
-            return
-        }
-
-        let next = MenuBarAverageColorInfo(color: averageColor, source: .menuBarWindow)
-        guard colorInfo != next else { return }
-        colorInfo = next
-    }
-
     func updateAllProperties(with frame: CGRect, screen: NSScreen) {
         // Synchronous so IceBar.show doesn't go async.
         Task { [weak self] in
@@ -265,13 +180,18 @@ final class IceBarColorManager {
 
     /// So a cross-display open can't reuse the previous screen's brightness.
     func invalidateColorInfo() {
+        colorGeneration += 1
         colorInfo = nil
-        clearWindowImage()
     }
 
-    /// Captures the menu bar strip for screen and rewrites colorInfo.
+    /// Samples the wallpaper band for the panel's position and rewrites colorInfo.
     func refresh(with frame: CGRect, screen: NSScreen) async {
-        guard await updateWindowImage(for: screen) else { return }
-        updateColorInfo(with: frame, screen: screen)
+        colorGeneration += 1
+        let generation = colorGeneration
+        let percentage = Self.colorSamplePercentage(frame: frame, screenFrame: screen.frame)
+        let sample = await WallpaperColorProvider.sample(for: screen, widthFraction: percentage)
+        guard generation == colorGeneration else { return }
+        let next = MenuBarAverageColorInfo(color: sample.color, source: .menuBarWindow)
+        if colorInfo != next { colorInfo = next }
     }
 }

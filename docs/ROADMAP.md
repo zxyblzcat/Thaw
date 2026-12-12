@@ -157,7 +157,7 @@ Everything that has shipped, by release, newest first. The changelog has the det
 - A Thaw Bar with its own shape and tint
 - Hidden icons refresh at the slider rate
 - One Per display section in place of repeated blocks
-- App icons where captures can't go, so Screen Recording is optional
+- App icons for every item, with no Screen Recording required
 - A hotkey to enable and disable auto-rehide
 - Opened items can stay a while after their menu closes
 - Diagnostic logs that rotate by size and time

@@ -22,6 +22,12 @@ Anything else goes before the first section, or in its own section after
 these four. The website shows each section's name beside its list, and counts
 the items under New and Fixed.
 
+## Unreleased
+
+### Changed
+
+- **Thaw no longer asks for Screen Recording permission.** Hidden items are shown with their app icons or a generic symbol instead of live previews, and the menu bar tint comes from the wallpaper image file.
+
 ## [2.2.0-rc] - 2026-12-05
 
 **macOS 15 and 26 · Build 66**

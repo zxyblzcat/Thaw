@@ -38,7 +38,7 @@ This puts every setting back to its default. Your saved profiles are kept. It ca
 | An app's item is gone | Restore Missing Items… | Brings items back without touching your layout |
 | Apple's own items misbehave | Reset Control Center… | Quits Control Center and deletes its preference files so they rebuild |
 | Items will not stay where you put them | Reset Positions… | Deletes the layout macOS saved and restarts the menu bar. A backup is saved first. |
-| A permission is stuck | Reset Permissions… | Clears Accessibility and Screen Recording for Thaw, then quits so you can grant them again |
+| A permission is stuck | Reset Permissions… | Clears Accessibility for Thaw, then quits so you can grant it again |
 
 ## Uninstall
 
@@ -72,7 +72,6 @@ To clear the permissions you gave it:
 
 ```sh
 tccutil reset Accessibility com.stonerl.Thaw
-tccutil reset ScreenCapture com.stonerl.Thaw
 ```
 
 If you skipped step 1 and the spacing is still changed, these put it back. Log out and in again afterwards.

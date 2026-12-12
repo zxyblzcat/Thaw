@@ -52,7 +52,10 @@ final class MenuBarSearchModel {
             delay: .milliseconds(100)
         )
         .sink { [weak self] screen in
-            self?.updateAverageColorInfo(for: screen)
+            Task { [weak self] in
+                guard let self else { return }
+                await self.updateAverageColorInfo(for: screen)
+            }
         }
         .store(in: &c)
 
@@ -94,40 +97,11 @@ final class MenuBarSearchModel {
         averageColorInfo = nil
     }
 
-    private func updateAverageColorInfo(for screen: NSScreen) {
-        let windows = WindowInfo.createWindows(option: .onScreen)
-        let displayID = screen.displayID
-
-        guard
-            let menuBarWindow = WindowInfo.menuBarWindow(from: windows, for: displayID),
-            let wallpaperWindow = WindowInfo.wallpaperWindow(from: windows, for: displayID)
-        else {
-            return
-        }
-
-        let windowIDs = [menuBarWindow.windowID, wallpaperWindow.windowID]
-        let bounds = withMutableCopy(of: wallpaperWindow.bounds) { $0.size.height = 1 }
-
-        // Stamp the generation before suspending; see captureGeneration.
+    private func updateAverageColorInfo(for screen: NSScreen) async {
         captureGeneration += 1
         let generation = captureGeneration
-
-        Task { [weak self] in
-            guard
-                let image = await ScreenCapture.captureWindowsAsync(
-                    with: windowIDs,
-                    screenBounds: bounds,
-                    option: .nominalResolution
-                ),
-                let color = image.averageColor(option: .ignoreAlpha)
-            else {
-                return
-            }
-            guard let self, generation == self.captureGeneration else { return }
-            let info = MenuBarAverageColorInfo(color: color, source: .menuBarWindow)
-            if self.averageColorInfo != info {
-                self.averageColorInfo = info
-            }
-        }
+        let sample = await WallpaperColorProvider.sample(for: screen)
+        guard captureGeneration == generation else { return }
+        averageColorInfo = MenuBarAverageColorInfo(color: sample.color, source: .menuBarWindow)
     }
 }

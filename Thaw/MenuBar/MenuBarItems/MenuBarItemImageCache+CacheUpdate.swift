@@ -39,16 +39,9 @@ extension MenuBarItemImageCache {
     /// capture from that display instead of the standing item-cache display.
     @MainActor
     func updateCacheWithoutChecks(
-        sections: [MenuBarSection.Name],
-        preferredDisplayID: CGDirectDisplayID? = nil
-    ) async {
-        await withCapturePermit {
-            await performCacheUpdateWithoutChecks(
-                sections: sections,
-                preferredDisplayID: preferredDisplayID
-            )
-        }
-    }
+        sections _: [MenuBarSection.Name],
+        preferredDisplayID _: CGDirectDisplayID? = nil
+    ) async {}
 
     /// Runs one capture operation at a time across live and explicit refreshes.
     @MainActor
@@ -69,12 +62,6 @@ extension MenuBarItemImageCache {
     ) async {
         guard let appState else {
             MenuBarItemImageCache.diagLog.warning("updateCacheWithoutChecks: appState is nil, aborting")
-            return
-        }
-
-        let hasScreenRecording = appState.hasPermission(.screenRecording)
-        guard hasScreenRecording else {
-            MenuBarItemImageCache.diagLog.debug("updateCacheWithoutChecks: no screen recording permission, aborting")
             return
         }
 
@@ -231,89 +218,17 @@ extension MenuBarItemImageCache {
 
     /// Updates the cache for the given sections, if necessary.
     func updateCache(
-        sections: [MenuBarSection.Name],
-        skipRecentMoveCheck: Bool = false,
-        allowBackgroundCapture: Bool = false,
-        nav: NavigationStateSnapshot? = nil
-    ) async {
-        guard let appState else {
-            MenuBarItemImageCache.diagLog.debug("updateCache: appState is nil, skipping")
-            return
-        }
+        sections _: [MenuBarSection.Name],
+        skipRecentMoveCheck _: Bool = false,
+        allowBackgroundCapture _: Bool = false,
+        nav _: NavigationStateSnapshot? = nil
+    ) async {}
 
-        let navSnapshot: NavigationStateSnapshot = if let nav {
-            nav
-        } else {
-            await MainActor.run {
-                makeNavigationStateSnapshot()
-            }
-        }
-
-        if !allowBackgroundCapture {
-            let hasVisibleConsumer = hasVisibleCaptureConsumer(nav: navSnapshot)
-
-            guard hasVisibleConsumer else {
-                // Normal when nothing visible needs icons.
-                return
-            }
-        }
-
-        if !skipRecentMoveCheck {
-            guard
-                !appState.itemManager.lastMoveOperationOccurred(
-                    within: .seconds(1)
-                )
-            else {
-                MenuBarItemImageCache.diagLog.debug(
-                    "Skipping item image cache due to recent item movement"
-                )
-                return
-            }
-
-            // Avoids a stale cache between reset passes.
-            if appState.itemManager.isResettingLayout {
-                MenuBarItemImageCache.diagLog.debug(
-                    "Skipping item image cache because layout reset is in progress"
-                )
-                return
-            }
-        }
-
-        MenuBarItemImageCache.diagLog.debug("updateCache: proceeding with cache update for \(sections.count) sections (iceBar=\(navSnapshot.isIceBarPresented), search=\(navSnapshot.isSearchPresented), background=\(allowBackgroundCapture))")
-        await updateCacheWithoutChecks(sections: sections)
-    }
 
     /// Updates the cache for all sections, if necessary.
     @MainActor
-    func updateCache(nav: NavigationStateSnapshot? = nil) async {
-        guard let appState else {
-            return
-        }
+    func updateCache(nav _: NavigationStateSnapshot? = nil) async {}
 
-        let navSnapshot: NavigationStateSnapshot = if let nav {
-            nav
-        } else {
-            await MainActor.run {
-                makeNavigationStateSnapshot()
-            }
-        }
-
-        var sectionsNeedingDisplay = [MenuBarSection.Name]()
-
-        if navSnapshot.isSettingsPresented || navSnapshot.isSearchPresented {
-            sectionsNeedingDisplay = MenuBarSection.Name.allCases
-        } else if navSnapshot.isIceBarPresented, let section = appState.menuBarManager.iceBarPanel
-            .currentSection
-        {
-            sectionsNeedingDisplay.append(section)
-        }
-
-        await updateCache(
-            sections: sectionsNeedingDisplay,
-            skipRecentMoveCheck: navSnapshot.isIceBarPresented,
-            nav: navSnapshot
-        )
-    }
 
     @MainActor
     func clearImages(for section: MenuBarSection.Name) {
@@ -330,25 +245,4 @@ extension MenuBarItemImageCache {
         }
     }
 
-    // MARK: Cache Failed
-
-    /// Whether caching failed for the given section.
-    @MainActor
-    func cacheFailed(for section: MenuBarSection.Name) -> Bool {
-        let hasPermission = ScreenCapture.cachedCheckPermissions()
-        guard hasPermission else {
-            MenuBarItemImageCache.diagLog.debug("cacheFailed(\(section.logString)): no screen recording permission (cachedCheckPermissions=false)")
-            return true
-        }
-        let items = appState?.itemManager.itemCache[section] ?? []
-        guard !items.isEmpty else {
-            return false
-        }
-        let keys = Set(images.keys)
-        for item in items where keys.contains(item.tag) {
-            return false
-        }
-        MenuBarItemImageCache.diagLog.debug("cacheFailed(\(section.logString)): no cached images found for \(items.count) items in section (total cached images: \(images.count))")
-        return true
-    }
 }

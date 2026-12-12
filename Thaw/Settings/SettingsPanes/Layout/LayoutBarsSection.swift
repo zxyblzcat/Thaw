@@ -111,14 +111,9 @@ struct LayoutBarsSection: View {
                 return
             }
 
-            // Only the image cache needs Screen Recording; the item cache, and
-            // therefore the overlay's own resolution, does not. Bailing out on
-            // the permission left the spinner up forever.
-            let hasScreenRecording = ScreenCapture.cachedCheckPermissions()
+            diagLog.debug("Preloading menu bar item caches (hasItems=\(self.hasItems))")
 
-            diagLog.debug("Preloading menu bar layout caches (hasItems=\(self.hasItems), screenRecording=\(hasScreenRecording))")
-
-            async let preloadCaches: Void = preloadLayoutCaches(includingImages: hasScreenRecording)
+            async let preloadCaches: Void = preloadLayoutCaches(includingImages: false)
 
             try? await Task.sleep(for: .seconds(3))
 

@@ -28,19 +28,14 @@ final class AppPermissions: PermissionsManaging {
     enum PermissionKey {
         /// Identifies AppPermissions/accessibility.
         case accessibility
-        /// Identifies AppPermissions/screenRecording.
-        case screenRecording
     }
 
     /// The state of the app's granted permissions.
     enum PermissionsState {
-        /// At least one required permission hasn't been granted.
+        /// The required permission hasn't been granted.
         case missing
-        /// Every permission, required or not, has been granted.
+        /// Every permission has been granted.
         case hasAll
-        /// Required permissions are granted but an optional one is missing,
-        /// so the app runs in limited mode.
-        case hasRequired
     }
 
     let diagLog = DiagLog(category: "Permissions")
@@ -48,14 +43,11 @@ final class AppPermissions: PermissionsManaging {
     /// The permission for Accessibility features.
     let accessibility = AccessibilityPermission()
 
-    /// The permission for Screen Recording features.
-    let screenRecording = ScreenRecordingPermission()
-
     private(set) var permissionsState: PermissionsState = .missing
 
     /// The permissions required for full app functionality.
     var allPermissions: [Permission] {
-        [accessibility, screenRecording]
+        [accessibility]
     }
 
     /// The permissions required for basic app functionality.
@@ -73,13 +65,7 @@ final class AppPermissions: PermissionsManaging {
     }
 
     private func updatePermissionsState() {
-        if allPermissions.allSatisfy(\.hasPermission) {
-            permissionsState = .hasAll
-        } else if requiredPermissions.allSatisfy(\.hasPermission) {
-            permissionsState = .hasRequired
-        } else {
-            permissionsState = .missing
-        }
+        permissionsState = allPermissions.allSatisfy(\.hasPermission) ? .hasAll : .missing
     }
 
     /// Stops running all permissions checks.

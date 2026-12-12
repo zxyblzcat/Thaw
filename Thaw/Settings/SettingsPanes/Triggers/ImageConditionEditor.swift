@@ -52,7 +52,7 @@ struct AttentionConditionEditor: View {
                 itemOptions: itemOptions
             )
 
-            Text("Reveals the item while its icon is blinking. A clock or a battery percentage will not trigger this: they always move to a state they have never shown before, while a blink keeps returning to one. Requires screen recording permission.")
+            Text("Reveals the item while its icon is blinking. A clock or a battery percentage will not trigger this: they always move to a state they have never shown before, while a blink keeps returning to one. Image comparison is unavailable without item captures.")
                 .font(.caption)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
@@ -172,9 +172,9 @@ struct ImageConditionEditor: View {
     private var comparisonHelp: String {
         switch comparisonMode {
         case .fuzzy:
-            String(localized: "Fuzzy ignores small rendering differences and reveals when the icon meaningfully changes from the reference. Requires screen recording permission.")
+            String(localized: "Fuzzy ignores small rendering differences and reveals when the icon meaningfully changes from the reference. Image comparison is unavailable without item captures.")
         case .exact:
-            String(localized: "Exact reveals on any pixel-content difference from the reference. Requires screen recording permission.")
+            String(localized: "Exact reveals on any pixel-content difference from the reference. Image comparison is unavailable without item captures.")
         }
     }
 

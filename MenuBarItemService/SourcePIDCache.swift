@@ -495,7 +495,7 @@ actor SourcePIDCache {
         }
 
         let ccBundleID = "com.apple.controlcenter"
-        let thawBundleID = "com.stonerl.Thaw"
+        let thawBundleIDs: Set = ["com.stonerl.Thaw", "com.stonerl.Thaw.debug"]
         var appsChecked = 0
         var appsWithBar = 0
         var appsSkipped = 0
@@ -531,7 +531,7 @@ actor SourcePIDCache {
                 // Never skip Thaw's own disabled children: a collapsed divider is
                 // disabled on purpose (.hideSection), and skipping it breaks both
                 // sourcePID-based ControlItemPair fallbacks (#899, #895).
-                let isOwnApp = app.bundleIdentifier == thawBundleID
+                let isOwnApp = app.bundleIdentifier.map(thawBundleIDs.contains) == true
                 let children = AXHelpers.children(for: bar)
                 for child in children {
                     totalChildrenChecked += 1
@@ -572,7 +572,7 @@ actor SourcePIDCache {
         // them (#854). Thaw and Control Center are never attributed.
         let attributableBundleIDs = apps.compactMap { app -> String? in
             guard let bundleID = app.bundleIdentifier,
-                  bundleID != thawBundleID,
+                  !thawBundleIDs.contains(bundleID),
                   bundleID != ccBundleID
             else {
                 return nil
@@ -671,7 +671,7 @@ actor SourcePIDCache {
                     )
                 },
                 thawControlItemPrefix: "Thaw.ControlItem.",
-                thawBundleID: thawBundleID
+                thawBundleID: Bundle.main.bundleIdentifier ?? "com.stonerl.Thaw"
             )
             markerWindowIDs = Set(markers.map(\.windowID))
             let unresolvedInfos = allWindows.filter { unresolvedWindows.contains($0.windowID) }
@@ -685,7 +685,7 @@ actor SourcePIDCache {
             let resolutions = MarkerPairResolver.resolve(
                 unresolvedIcons: icons,
                 markers: markers,
-                thawBundleID: thawBundleID,
+                thawBundleID: Bundle.main.bundleIdentifier ?? "com.stonerl.Thaw",
                 ccBundleID: ccBundleID,
                 pidToBundleID: { pid in
                     NSRunningApplication(processIdentifier: pid)?.bundleIdentifier

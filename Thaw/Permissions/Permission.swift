@@ -144,31 +144,3 @@ final class AccessibilityPermission: Permission {
         )
     }
 }
-
-// MARK: - ScreenRecordingPermission
-
-/// The Screen Recording permission, used for sampling menu bar colors,
-/// previewing menu bar items, and visual search. Optional: Thaw runs in a
-/// limited mode without it.
-final class ScreenRecordingPermission: Permission {
-    init() {
-        super.init(
-            title: String(localized: "Screen Recording"),
-            iconName: "record.circle",
-            iconColor: .red,
-            details: [
-                String(localized: "Show live previews of your menu bar items."),
-                String(localized: "Sample colors from the menu bar to adjust its tint and appearance."),
-                String(localized: "Find menu bar items visually when searching."),
-            ],
-            isRequired: false,
-            settingsURL: URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture"),
-            check: {
-                ScreenCapture.checkPermissions()
-            },
-            request: {
-                ScreenCapture.requestPermissions()
-            }
-        )
-    }
-}

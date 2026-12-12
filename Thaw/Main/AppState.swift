@@ -141,7 +141,7 @@ final class AppState {
 
         diagLog.debug("setupTask: starting AppState setup sequence")
         permissions.stopAllChecks()
-        diagLog.debug("setupTask: permissions state = \(String(describing: self.permissions.permissionsState)), accessibility = \(self.permissions.accessibility.hasPermission), screenRecording = \(self.permissions.screenRecording.hasPermission)")
+        diagLog.debug("setupTask: permissions state = \(String(describing: self.permissions.permissionsState)), accessibility = \(self.permissions.accessibility.hasPermission)")
 
         settings.performSetup(with: self)
         menuBarManager.performSetup(with: self)
@@ -150,11 +150,7 @@ final class AppState {
         diagLog.debug("setupTask: starting MenuBarItemService XPC connection")
         await MenuBarItemService.Connection.shared.start()
         diagLog.debug("setupTask: MenuBarItemService XPC connection started")
-        // Capture is optional: don't block item/manager setup if the helper is slow.
-        Task {
-            await MenuBarCaptureService.Connection.shared.start()
-        }
-        diagLog.debug("setupTask: MenuBarCaptureService XPC start kicked off")
+        // Capture helper is retired; item previews use app icons.
 
         appearanceManager.performSetup(with: self)
         hidEventManager.performSetup(with: self)
@@ -431,8 +427,6 @@ final class AppState {
         switch key {
         case .accessibility:
             permissions.accessibility.hasPermission
-        case .screenRecording:
-            permissions.screenRecording.hasPermission
         }
     }
 

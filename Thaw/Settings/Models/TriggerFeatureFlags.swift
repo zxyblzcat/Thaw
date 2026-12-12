@@ -39,6 +39,16 @@ enum TriggerFeature: String, CaseIterable, Identifiable {
     case advancedOptions
     case invertAction
 
+    /// Retired with screen capture; kept so stored flags and conditions decode.
+    var isRetired: Bool {
+        self == .imageComparison || self == .attentionSeeking
+    }
+
+    /// Features exposed in trigger settings.
+    static var available: [TriggerFeature] {
+        allCases.filter { !$0.isRetired }
+    }
+
     var id: String {
         rawValue
     }
@@ -89,8 +99,8 @@ enum TriggerFeature: String, CaseIterable, Identifiable {
         case .thermalPressure: "Reveal an item when the system is under thermal pressure."
         case .recordingDevices: "Reveal an item while the camera or microphone is in use."
         case .scriptResult: "Reveal an item based on a script's exit code or output (runs your script periodically)."
-        case .imageComparison: "Reveal an item when a watched menu bar icon changes from a captured reference (uses screen capture)."
-        case .attentionSeeking: "Reveal an item when its icon starts blinking, told apart from a clock or a battery percentage by whether it keeps returning to a state it already showed (uses screen capture)."
+        case .imageComparison: "Retired: image comparison needs item captures, which Thaw no longer takes."
+        case .attentionSeeking: "Retired: blinking-icon detection needs item captures, which Thaw no longer takes."
         case .compoundConditions: "Let a trigger combine several conditions with AND / OR."
         case .advancedOptions: "Show per-trigger options: a notification when it reveals and a custom delay."
         case .invertAction: "Allow triggers to hide (instead of reveal) when the condition is met."
@@ -156,7 +166,8 @@ final class TriggerFeatureFlagsManager {
 
     /// Returns whether the given feature is enabled.
     func isEnabled(_ feature: TriggerFeature) -> Bool {
-        enabledRawValues.contains(feature.rawValue)
+        guard !feature.isRetired else { return false }
+        return enabledRawValues.contains(feature.rawValue)
     }
 
     /// Whether any trigger feature flag is currently enabled.

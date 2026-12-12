@@ -575,7 +575,7 @@ private struct IceBarContentView: View {
             for: items,
             cache: imageCache,
             prefersAppIcons: prefersAppIcon,
-            canCapture: appState.hasPermission(.screenRecording)
+            canCapture: false
         ) { itemContent }
     }
 

@@ -23,24 +23,12 @@ struct PermissionsView<Manager: PermissionsManaging>: View {
 
     private let iceImporter = IceSettingsImporter()
 
-    /// Calls out limited mode when only the required permissions are granted.
     private var continueButtonText: LocalizedStringKey {
-        if case .hasRequired = manager.permissionsState {
-            "Continue in Limited Mode"
-        } else {
-            "Continue"
-        }
+        "Continue"
     }
 
     private var continueButtonForegroundStyle: some ShapeStyle {
-        switch manager.permissionsState {
-        case .missing:
-            AnyShapeStyle(.secondary)
-        case .hasAll:
-            AnyShapeStyle(.primary)
-        case .hasRequired:
-            AnyShapeStyle(.yellow)
-        }
+        manager.permissionsState == .missing ? AnyShapeStyle(.secondary) : AnyShapeStyle(.primary)
     }
 
     var body: some View {
@@ -54,7 +42,6 @@ struct PermissionsView<Manager: PermissionsManaging>: View {
             permissionsStack
 
             VStack(spacing: 16) {
-                limitedModeFootnote
                 footerView
             }
         }
@@ -89,17 +76,6 @@ struct PermissionsView<Manager: PermissionsManaging>: View {
             }
         }
         .fixedSize(horizontal: false, vertical: true)
-    }
-
-    private var limitedModeFootnote: some View {
-        Label {
-            Text("\(Constants.displayName) can work in a limited mode without Screen Recording.")
-                .foregroundStyle(.secondary)
-        } icon: {
-            Image(systemName: "checkmark.shield")
-                .foregroundStyle(.green)
-        }
-        .font(.subheadline)
     }
 
     private var footerView: some View {
@@ -289,7 +265,6 @@ private final class MockPermissionsManager: PermissionsManaging {
 
     let allPermissions: [Permission] = [
         AccessibilityPermission(),
-        ScreenRecordingPermission(),
     ]
 }
 

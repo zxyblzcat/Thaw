@@ -239,100 +239,22 @@ extension MenuBarItemImageCache {
         return cacheDir?.appendingPathComponent("com.stonerl.thaw/imageCache.json")
     }
 
-    private static nonisolated let maxCacheAgeSeconds: TimeInterval = 30
-
     func saveToDisk() {
-        guard !images.isEmpty else { return }
-
+        // Screen captures are retired; never write a new image cache file.
         guard let url = Self.cacheFileURL else { return }
-
-        let snapshot = images
-
         Task.detached(priority: .background) {
-            let cacheData = snapshot.map { tag, image -> (String, Data)? in
-                let nsImage = NSImage(cgImage: image.cgImage, size: image.scaledSize)
-                guard let tiffData = nsImage.tiffRepresentation,
-                      let bitmap = NSBitmapImageRep(data: tiffData),
-                      let pngData = bitmap.representation(using: .png, properties: [:])
-                else { return nil }
-
-                let tagString = tag.persistenceKey
-                return (tagString, pngData)
-            }.compacted()
-
-            guard cacheData.count == snapshot.count else { return }
-
-            do {
-                let directoryURL = url.deletingLastPathComponent()
-                try FileManager.default.createDirectory(at: directoryURL, withIntermediateDirectories: true)
-
-                let json: [String: Any] = [
-                    "timestamp": Date().timeIntervalSince1970,
-                    "images": Dictionary(
-                        cacheData.map { ($0.0, $0.1.base64EncodedString()) },
-                        uniquingKeysWith: { _, new in new }
-                    ),
-                ]
-                let jsonData = try JSONSerialization.data(withJSONObject: json, options: [])
-                try jsonData.write(to: url)
-
-                MenuBarItemImageCache.diagLog.debug("Saved \(cacheData.count) images to disk cache")
-            } catch {
-                MenuBarItemImageCache.diagLog.error("Failed to save image cache to disk: \(error)")
-            }
+            try? FileManager.default.removeItem(at: url)
         }
     }
 
     @MainActor
     func loadFromDisk() {
+        // Saved screen captures are retired; item previews use app icons.
         guard let url = Self.cacheFileURL,
               FileManager.default.fileExists(atPath: url.path)
         else { return }
-
-        Task.detached(priority: .background) { [weak self] in
-            guard let self else { return }
-
-            do {
-                let jsonData = try Data(contentsOf: url)
-                guard let json = try JSONSerialization.jsonObject(with: jsonData) as? [String: Any],
-                      let timestamp = json["timestamp"] as? TimeInterval,
-                      let imagesDict = json["images"] as? [String: String] else { return }
-
-                let cacheAge = Date().timeIntervalSince1970 - timestamp
-                if cacheAge > Self.maxCacheAgeSeconds {
-                    MenuBarItemImageCache.diagLog.debug("Disk cache is \(Int(cacheAge))s old, deleting stale cache")
-                    try? FileManager.default.removeItem(at: url)
-                    return
-                }
-
-                var loadedImages = [MenuBarItemTag: CapturedImage]()
-
-                for (tagString, base64) in imagesDict {
-                    guard let data = Data(base64Encoded: base64),
-                          let image = NSImage(data: data),
-                          let cgImage = image.cgImage(forProposedRect: nil, context: nil, hints: nil)
-                    else { continue }
-
-                    guard let tag = MenuBarItemTag(persistenceKey: tagString) else { continue }
-
-                    let captured = CapturedImage(cgImage: cgImage, scale: image.size.width > 0 ? CGFloat(cgImage.width) / image.size.width : 1.0)
-                    loadedImages[tag] = captured
-                }
-
-                if !loadedImages.isEmpty {
-                    let imagesToLoad = loadedImages
-                    let loadedCount = loadedImages.count
-                    await MainActor.run {
-                        for (tag, image) in imagesToLoad {
-                            self.images[tag] = image
-                            self.updateAccessOrder(for: tag)
-                        }
-                        MenuBarItemImageCache.diagLog.debug("Loaded \(loadedCount) images from disk cache (\(Int(cacheAge))s old)")
-                    }
-                }
-            } catch {
-                MenuBarItemImageCache.diagLog.error("Failed to load image cache from disk: \(error)")
-            }
+        Task.detached(priority: .background) {
+            try? FileManager.default.removeItem(at: url)
         }
     }
 }
